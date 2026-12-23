@@ -1,0 +1,6 @@
+name = "symplectic-zkml-transition-invariance"
+version = "0.1.0"
+defaultTargets = ["Module"]
+
+[[lean_lib]]
+name = "Module"
