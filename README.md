@@ -1,5 +1,7 @@
 # Exact Symplectic Form Invariance under Verifiable Shear Transitions
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25572868.svg)](https://doi.org/10.5281/zenodo.25572868)
+
 **Domain:** Symplectic & Stiff ODE Solvers × Zero-Knowledge ML (zkML)
 
 ## Summary
