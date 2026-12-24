@@ -1,0 +1,161 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+
+\title{Symplectic ZKML Transition Invariance\\
+\large A Lean 4 Formalization of Integer Shear Chains}
+\author{Vladimir Kulanov}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We formalize the preservation of the standard alternating bilinear form on $\mathbb{Z}^{2}$ under finite chains of vertical shears. Each transition fixes the first coordinate and adds an integer multiple of it to the second. The single-step proof expands the form and cancels two equal mixed terms. The chain proof uses induction over the transition list, with the input vectors generalized so that the induction hypothesis applies to the updated pair. The formalization uses Lean~4's integer arithmetic and applies to arbitrary integer coefficients, including negative values, and to the empty chain. Its scope is the exact-integer semantics of the specified transition.
+\end{abstract}
+
+\section{Introduction \& Motivation}
+
+A transition invariant gives a local criterion for checking a property of a composed computation. For a sequence of phase-space updates, one such property is preservation of the symplectic pairing between two tangent vectors. If every update preserves the same pairing, their composition preserves it at every prefix of the sequence. This pairing is the signed area of the parallelogram spanned by the two vectors in a two-dimensional coordinate system. Preservation of the symplectic form is a standard organizing principle in symplectic geometry \cite{mcduff-salamon}.
+
+The ZKML motivation is to establish a precise algebraic specification for a transition that may appear in a verifiable machine-learning computation. The Lean development proves a statement about the transition function and its composition over the integers. A use of that statement in a proof circuit would require a separate argument relating the circuit's constraints and representation to the integer semantics specified here.
+
+\section{Mathematical Model \& Definitions}
+
+Let $V=\mathbb{Z}^{2}$. Write $u=(q_u,p_u)$ and $v=(q_v,p_v)$ for elements of $V$. The coordinates correspond to the Lean fields \texttt{dq} and \texttt{dp}. Define the alternating form $\omega\colon V\times V\to\mathbb{Z}$ by
+$$
+\omega(u,v)=q_u p_v-p_u q_v.
+$$
+The form is bilinear, and $\omega(u,u)=0$ for every $u$. In the standard basis its matrix is
+$$
+J=\begin{pmatrix}0&1\\-1&0\end{pmatrix}.
+$$
+Since $\det J=1$, the form induces an isomorphism from $V$ to its $\mathbb{Z}$-linear dual.
+
+A shear record $s$ contains an integer coefficient $c_s$ and an integer field \texttt{bound}. Its action is
+$$
+S_s(q,p)=(q,p+c_s q).
+$$
+The action reads only $c_s$. The record imposes no inequality involving \texttt{bound}, and every value of that field is admissible in both the definition and the preservation theorems. For each integer $c_s$, the action is a $\mathbb{Z}$-linear automorphism with inverse $(q,p)\mapsto(q,p-c_s q)$.
+
+For a finite list $L$ of shear records, define the chain action $A_L$ recursively:
+$$
+A_{[]}(v)=v,\qquad A_{s::R}(v)=A_R(S_s(v)).
+$$
+The head of the list acts first. Thus for $L=[s_1,\ldots,s_n]$, the composition is $A_L=S_{s_n}\circ\cdots\circ S_{s_1}$, with the identity as the empty composition.
+
+\section{Main Theorem \& Proof Sketch}
+
+\begin{lemma}[Single-step preservation]
+For every shear record $s$ and all $u,v\in V$,
+$\omega(S_s(u),S_s(v))=\omega(u,v)$.
+\end{lemma}
+
+\begin{proof}
+Let $c=c_s$. Substitution and distributivity give
+$$
+\begin{aligned}
+\omega(S_s(u),S_s(v))
+  &= q_u(p_v+cq_v)-(p_u+cq_u)q_v\\
+  &= q_u p_v-p_u q_v
+     +q_u(cq_v)-(cq_u)q_v.
+\end{aligned}
+$$
+By associativity and commutativity of multiplication in $\mathbb{Z}$,
+$q_u(cq_v)=(q_uc)q_v=(cq_u)q_v$. The last two terms therefore cancel, leaving $\omega(u,v)$.
+\end{proof}
+
+\begin{theorem}[Chain preservation]
+For every finite list $L$ of shear records and all $u,v\in V$,
+$$
+\omega(A_L(u),A_L(v))=\omega(u,v).
+$$
+\end{theorem}
+
+\begin{proof}
+Induct on $L$, keeping $u$ and $v$ universally quantified in the induction hypothesis. For $L=[]$, the chain acts as the identity. For $L=s::R$, the recursive definition, the induction hypothesis at $S_s(u),S_s(v)$, and the single-step lemma give
+$$
+\begin{aligned}
+\omega(A_{s::R}(u),A_{s::R}(v))
+  &=\omega(A_R(S_s(u)),A_R(S_s(v)))\\
+  &=\omega(S_s(u),S_s(v))\\
+  &=\omega(u,v).
+\end{aligned}
+$$
+This proves the statement for all finite lists.
+\end{proof}
+
+\section{Formalization Architecture in Lean 4}
+
+The source imports \texttt{Lean} and places the definitions and theorems in the \texttt{SymplecticZKML} namespace. It uses Lean~4's core integer type and standard lists \cite{lean4}. The development has three layers.
+
+\begin{enumerate}
+\item \texttt{TangentVec} represents a pair of integer coordinates. \texttt{ShearProof} stores the coefficient and bound as integers. Despite its name, the latter structure contains data fields and has no field asserting a proposition.
+\item \texttt{applyShear} implements $S_s$. The function \texttt{applyChain} recurses structurally on the list, applying each shear before passing the updated vector to the remaining chain. The definition \texttt{omega} computes the integer pairing.
+\item \texttt{shear\_preserves\_omega} proves the mixed-term identity explicitly with \texttt{Int.mul\_assoc} and \texttt{Int.mul\_comm}. It unfolds the definitions, distributes multiplication with \texttt{Int.mul\_add} and \texttt{Int.add\_mul}, and rewrites using the identity. The \texttt{omega} tactic then closes the additive equality by treating the remaining products as integer atoms. The tactic and the pairing definition have the same spelling and serve distinct roles in the source.
+\end{enumerate}
+
+The proof of \texttt{chain\_preserves\_omega} uses \verb|induction ss generalizing u v|. The generalization is what makes the induction hypothesis applicable to the updated vectors. The empty-list case closes by reflexivity. In the cons case the proof unfolds one step of the recursion, rewrites using the induction hypothesis at the updated pair, and concludes with \texttt{shear\_preserves\_omega}.
+
+\section{Examples \& Limitations}
+
+Take $u=(1,2)$ and $v=(3,4)$, so that $\omega(u,v)=4-6=-2$. Applying coefficients $-2$ and $5$ in that order gives
+$$
+\begin{aligned}
+u &\longmapsto (1,0)\longmapsto(1,5),\\
+v &\longmapsto (3,-2)\longmapsto(3,13).
+\end{aligned}
+$$
+The final pairing is $13-15=-2$. More generally, because each shear fixes the first coordinate, a chain with coefficients $c_1,\ldots,c_n$ acts as $(q,p)\mapsto(q,p+(\sum_{i=1}^{n}c_i)q)$. This formula follows by induction using the recursive definition. It is an additional mathematical consequence, outside the two theorem declarations in the supplied source.
+
+The formalized statements concern a two-dimensional module and a fixed family of linear shears. They give no bounds on intermediate coordinates and place no constraints on the \texttt{bound} field. Field arithmetic, finite-width arithmetic, and fixed-point encodings have their own semantics. In particular, reduction modulo a prime carries an integer equality to an equality of residues, while recovering an equality of intended integer representatives from a modular equality requires additional hypotheses. Circuit conformance and any properties of an accompanying proof system lie outside the formalized statements.
+
+\section{Verification \& Reproducibility}
+
+Place the supplied source in \texttt{Proof.lean} at the root of a Lean project. If the project needs a minimal Lake configuration, use the following \texttt{lakefile.toml}:
+\begin{verbatim}
+name = "symplectic_zkml"
+defaultTargets = ["Proof"]
+
+[[lean_lib]]
+name = "Proof"
+\end{verbatim}
+With Lean and Lake available, run these commands from the project root:
+\begin{verbatim}
+lean --version
+lake build
+\end{verbatim}
+For reproducibility, record the Lean version and retain the exact toolchain identifier in \texttt{lean-toolchain} alongside the source and Lake configuration.
+
+The supplied \texttt{Proof.lean} contains zero \texttt{sorry} or \texttt{admit} placeholders. To audit the compiled declarations, create a separate \texttt{Audit.lean} containing
+\begin{verbatim}
+import Proof
+
+#print axioms SymplecticZKML.shear_preserves_omega
+#print axioms SymplecticZKML.chain_preserves_omega
+\end{verbatim}
+After the build, run \verb|lake env lean Audit.lean| and check that neither dependency report contains \texttt{sorryAx}. This checks for transitive use of admitted proofs in the two declarations. The build and dependency audit are reproducibility instructions. No execution of either command is reported here.
+
+\begin{thebibliography}{9}
+
+\bibitem{lean4}
+Leonardo de Moura and Sebastian Ullrich.
+\newblock The Lean 4 theorem prover and programming language.
+\newblock In \emph{Automated Deduction---CADE 28},
+Lecture Notes in Computer Science, vol.~12699, pp.~625--635.
+Springer, 2021.
+\newblock DOI \texttt{10.1007/978-3-030-79876-5\_37}.
+
+\bibitem{mcduff-salamon}
+Dusa McDuff and Dietmar Salamon.
+\newblock \emph{Introduction to Symplectic Topology}.
+\newblock Third edition. Oxford University Press, 2017.
+
+\end{thebibliography}
+
+\end{document}
